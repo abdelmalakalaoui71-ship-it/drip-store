@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DRIP STORE – Streetwear premium au Maroc</title>
+<meta name="description" content="Boutique de mode homme et femme au Maroc. Paiement à la livraison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+  <section class="hero"><div class="wrap">
+    <h1>DRIP</h1>
+    <p data-i="heroText"></p>
+    <a class="btn" href="shop.html" data-i="heroCta"></a>
+  </div></section>
+
+  <section class="section"><div class="wrap">
+    <div class="section-head"><h2 data-i="newIn"></h2><a class="link" href="shop.html?sort=newest" data-i="all"></a></div>
+    <div class="grid" id="new-grid"></div>
+  </div></section>
+
+  <section class="section" style="padding-top:0"><div class="wrap">
+    <div class="section-head"><h2 data-i="cats"></h2></div>
+    <div class="cats" id="cats"></div>
+  </div></section>
+
+  <section class="section news"><div class="wrap">
+    <h2 data-i="newsTitle"></h2>
+    <form id="news-form" novalidate>
+      <input type="email" id="news-email" required autocomplete="email" aria-label="E-mail">
+      <button class="btn" type="submit" data-i="newsBtn"></button>
+    </form>
+    <p class="msg" id="news-msg" role="status"></p>
+  </div></section>
+</main>
+<div id="site-footer"></div>
+
+<script type="module">
+import { db, t, pick, esc, mountLayout, productCard } from './common.js';
+
+mountLayout('home');
+document.querySelectorAll('[data-i]').forEach(el => el.textContent = t(el.dataset.i));
+document.getElementById('news-email').placeholder = t('newsPh');
+
+const grid = document.getElementById('new-grid');
+grid.innerHTML = `<p class="state">${t('loading')}</p>`;
+
+async function loadProducts() {
+  const { data, error } = await db.from('products')
+    .select('id,slug,name_fr,name_ar,price,discount_price,is_new,product_images(url,position)')
+    .eq('is_active', true).order('created_at', { ascending: false }).limit(8);
+  if (error) { grid.innerHTML = `<p class="state">${t('loadErr')}</p>`; return; }
+  grid.innerHTML = data.length ? data.map(productCard).join('') : `<p class="state">${t('empty')}</p>`;
+}
+
+async function loadCategories() {
+  const { data } = await db.from('categories').select('slug,name_fr,name_ar').order('created_at');
+  document.getElementById('cats').innerHTML = (data || [])
+    .map(c => `<a class="cat" href="shop.html?cat=${encodeURIComponent(c.slug)}">${esc(pick(c, 'name'))}</a>`).join('');
+}
+
+document.getElementById('news-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('news-email');
+  const msg = document.getElementById('news-msg');
+  const email = input.value.trim();
+  if (!input.checkValidity() || !email) { msg.textContent = t('newsErr'); return; }
+  const { error } = await db.from('newsletter_subscribers').insert({ email });
+  if (!error) { msg.textContent = t('newsOk'); input.value = ''; }
+  else msg.textContent = error.code === '23505' ? t('dup') : t('newsErr');
+});
+
+loadProducts();
+loadCategories();
+</script>
+</body>
+</html>
