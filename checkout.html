@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Commande – DRIP STORE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main><section class="section"><div class="wrap">
+<h1 class="page-title" id="title"></h1><div id="co"></div>
+</div></section></main>
+<div id="site-footer"></div>
+<script type="module">
+import { db, lang, esc, mad, mountLayout, saveCart, syncCart, getSettings, shipFor } from './common.js';
+mountLayout('cart');
+const L = { fr: { title: 'Finaliser la commande', name: 'Nom complet', phone: 'Téléphone (ex. 0612345678)', city: 'Ville', addr: 'Adresse de livraison complète', cod: 'Paiement à la livraison (espèces)',
+  sub: 'Sous-total', ship: 'Livraison', free: 'Offerte', total: 'Total', send: 'Confirmer la commande', sending: 'Envoi…', empty: 'Votre panier est vide.', shop: 'Voir la boutique',
+  e: { invalid_name: 'Nom invalide (3 caractères minimum).', invalid_phone: 'Numéro de téléphone marocain invalide.', invalid_city: 'Ville invalide.', invalid_address: 'Adresse trop courte (8 caractères minimum).',
+  out_of_stock: 'Un article n’est plus disponible en quantité suffisante. Vérifiez votre panier.', product_unavailable: 'Un article n’est plus disponible. Vérifiez votre panier.', generic: 'La commande a échoué. Réessayez.' } },
+  ar: { title: 'إتمام الطلب', name: 'الاسم الكامل', phone: 'الهاتف (مثال 0612345678)', city: 'المدينة', addr: 'عنوان التوصيل الكامل', cod: 'الدفع عند الاستلام (نقداً)',
+  sub: 'المجموع الفرعي', ship: 'التوصيل', free: 'مجاني', total: 'المجموع', send: 'تأكيد الطلب', sending: 'جارٍ الإرسال…', empty: 'سلتك فارغة.', shop: 'تصفح المتجر',
+  e: { invalid_name: 'الاسم غير صالح (3 أحرف على الأقل).', invalid_phone: 'رقم هاتف مغربي غير صالح.', invalid_city: 'المدينة غير صالحة.', invalid_address: 'العنوان قصير جداً (8 أحرف على الأقل).',
+  out_of_stock: 'منتج لم يعد متوفراً بالكمية المطلوبة. راجع سلتك.', product_unavailable: 'منتج لم يعد متوفراً. راجع سلتك.', generic: 'فشل الطلب. أعد المحاولة.' } } }[lang];
+document.getElementById('title').textContent = L.title;
+const box = document.getElementById('co');
+
+(async () => {
+  let items, s;
+  try { [items, s] = await Promise.all([syncCart(), getSettings()]); } catch (e) { console.error(e); box.innerHTML = `<p class="state">${L.e.generic}</p>`; return; }
+  items = items.filter(i => i.stock > 0);
+  if (!items.length) { box.innerHTML = `<p class="state">${L.empty}<br><a class="link" href="shop.html">${L.shop}</a></p>`; return; }
+  const sub = items.reduce((n, i) => n + i.price * i.qty, 0), fee = shipFor(sub, s), total = sub + fee;
+  box.innerHTML = `<div class="cols"><form id="f" novalidate>
+    <div class="field"><label for="n">${L.name}</label><input id="n" autocomplete="name" maxlength="100" required></div>
+    <div class="field"><label for="p">${L.phone}</label><input id="p" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required></div>
+    <div class="field"><label for="c">${L.city}</label><input id="c" autocomplete="address-level2" maxlength="60" required></div>
+    <div class="field"><label for="a">${L.addr}</label><textarea id="a" rows="3" autocomplete="street-address" maxlength="300" required></textarea></div>
+    <div class="cod">${L.cod}</div><button class="btn" id="go" type="submit">${L.send}</button><p class="err" id="err" role="alert"></p></form>
+    <aside class="sum">${items.map(i => `<div class="row"><span>${esc(i.name)} (${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''}) × ${i.qty}</span><span>${mad(i.price * i.qty)}</span></div>`).join('')}
+    <div class="row" style="margin-top:10px"><span>${L.sub}</span><span>${mad(sub)}</span></div><div class="row"><span>${L.ship}</span><span>${fee ? mad(fee) : L.free}</span></div>
+    <div class="row tot"><span>${L.total}</span><span>${mad(total)}</span></div></aside></div>`;
+  const $ = (id) => document.getElementById(id);
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('go'), err = $('err'); err.textContent = '';
+    const name = $('n').value.trim(), phone = $('p').value.replace(/[\s.-]/g, ''), city = $('c').value.trim(), addr = $('a').value.trim();
+    if (name.length < 3) { err.textContent = L.e.invalid_name; return; }
+    if (!/^(\+212|0)[5-7][0-9]{8}$/.test(phone)) { err.textContent = L.e.invalid_phone; return; }
+    if (city.length < 2) { err.textContent = L.e.invalid_city; return; }
+    if (addr.length < 8) { err.textContent = L.e.invalid_address; return; }
+    btn.disabled = true; btn.textContent = L.sending;
+    const { data, error } = await db.rpc('place_order', { p_name: name, p_phone: phone, p_city: city, p_address: addr, p_items: items.map(i => ({ variant_id: i.variant_id, quantity: i.qty })) });
+    if (error) {
+      console.error(error);
+      const key = Object.keys(L.e).find(k => (error.message || '').includes(k));
+      err.textContent = L.e[key] || L.e.generic; btn.disabled = false; btn.textContent = L.send; return;
+    }
+    try { sessionStorage.setItem('drip_last_order', JSON.stringify({ id: data, total, name })); } catch {}
+    saveCart([]); location.href = 'confirmation.html';
+  });
+})();
+</script>
+</body>
+</html>

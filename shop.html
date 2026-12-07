@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boutique – DRIP STORE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main><section class="section"><div class="wrap">
+<h1 class="page-title" id="title"></h1>
+<div class="filters">
+<input type="search" id="q" aria-label="Recherche">
+<select id="cat" aria-label="Catégorie"></select>
+<select id="size" aria-label="Taille"></select>
+<input type="number" id="max" min="0" inputmode="numeric" aria-label="Prix max">
+<select id="sort" aria-label="Tri"></select>
+<label class="check"><input type="checkbox" id="stock"><span id="stock-l"></span></label>
+</div>
+<p class="muted" id="count" role="status"></p>
+<div class="grid" id="grid"></div>
+</div></section></main>
+<div id="site-footer"></div>
+<script type="module">
+import { db, lang, t, pick, esc, mountLayout, productCard, unitPrice } from './common.js';
+mountLayout('shop');
+const L = { fr: { title: 'Boutique', search: 'Rechercher un article', all: 'Toutes les catégories', nw: 'Nouveautés', sizes: 'Toutes les tailles', max: 'Prix max (MAD)',
+  stock: 'En stock uniquement', sNew: 'Plus récents', asc: 'Prix croissant', desc: 'Prix décroissant', n: 'article(s)', none: 'Aucun article ne correspond à votre recherche.' },
+  ar: { title: 'المتجر', search: 'ابحث عن منتج', all: 'كل الأقسام', nw: 'وصل حديثاً', sizes: 'كل المقاسات', max: 'أقصى سعر (د.م.)',
+  stock: 'المتوفر فقط', sNew: 'الأحدث', asc: 'السعر: من الأقل', desc: 'السعر: من الأعلى', n: 'منتج', none: 'لا توجد منتجات مطابقة لبحثك.' } }[lang];
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+$('title').textContent = L.title; $('q').placeholder = L.search; $('max').placeholder = L.max; $('stock-l').textContent = L.stock;
+$('sort').innerHTML = `<option value="newest">${L.sNew}</option><option value="asc">${L.asc}</option><option value="desc">${L.desc}</option>`;
+$('sort').value = ['asc', 'desc'].includes(params.get('sort')) ? params.get('sort') : 'newest';
+$('q').value = params.get('q') || '';
+$('grid').innerHTML = `<p class="state">${t('loading')}</p>`;
+let all = [];
+
+function render() {
+  const q = $('q').value.trim().toLowerCase(), cat = $('cat').value, size = $('size').value;
+  const max = parseFloat($('max').value), inStock = $('stock').checked, sort = $('sort').value;
+  const list = all.filter(p => {
+    const vs = p.product_variants || [];
+    if (cat === 'new' && !p.is_new) return false;
+    if (cat && cat !== 'new' && (!p.categories || p.categories.slug !== cat)) return false;
+    if (q && !`${p.name_fr} ${p.name_ar || ''}`.toLowerCase().includes(q)) return false;
+    if (size && !vs.some(v => v.size === size && v.stock > 0)) return false;
+    if (inStock && !vs.some(v => v.stock > 0)) return false;
+    if (!Number.isNaN(max) && unitPrice(p) > max) return false;
+    return true;
+  });
+  if (sort === 'asc') list.sort((a, b) => unitPrice(a) - unitPrice(b));
+  else if (sort === 'desc') list.sort((a, b) => unitPrice(b) - unitPrice(a));
+  else list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  $('count').textContent = `${list.length} ${L.n}`;
+  $('grid').innerHTML = list.length ? list.map(productCard).join('') : `<p class="state">${L.none}</p>`;
+  const u = new URLSearchParams();
+  if (cat) u.set('cat', cat); if (q) u.set('q', q); if (sort !== 'newest') u.set('sort', sort);
+  history.replaceState(null, '', u.toString() ? '?' + u : location.pathname);
+}
+
+async function init() {
+  const [pr, cr] = await Promise.all([
+    db.from('products').select('id,slug,name_fr,name_ar,price,discount_price,is_new,created_at,categories(slug),product_images(url,position),product_variants(size,stock)').eq('is_active', true),
+    db.from('categories').select('slug,name_fr,name_ar').order('created_at')]);
+  if (pr.error) { console.error(pr.error); $('grid').innerHTML = `<p class="state">${t('loadErr')}<br><small>${esc(pr.error.message)}</small></p>`; return; }
+  all = pr.data;
+  $('cat').innerHTML = `<option value="">${L.all}</option><option value="new">${L.nw}</option>` + (cr.data || []).map(c => `<option value="${esc(c.slug)}">${esc(pick(c, 'name'))}</option>`).join('');
+  $('cat').value = params.get('cat') || '';
+  const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  const sizes = [...new Set(all.flatMap(p => (p.product_variants || []).map(v => v.size)))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  $('size').innerHTML = `<option value="">${L.sizes}</option>` + sizes.map(s => `<option>${esc(s)}</option>`).join('');
+  ['q', 'cat', 'size', 'max', 'sort', 'stock'].forEach(id => $(id).addEventListener(id === 'q' || id === 'max' ? 'input' : 'change', render));
+  render();
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panier – DRIP STORE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main><section class="section"><div class="wrap">
+<h1 class="page-title" id="title"></h1><div id="cart"></div>
+</div></section></main>
+<div id="site-footer"></div>
+<script type="module">
+import { lang, t, esc, mad, mountLayout, getCart, saveCart, syncCart, getSettings, shipFor } from './common.js';
+mountLayout('cart');
+const L = { fr: { title: 'Panier', empty: 'Votre panier est vide.', shop: 'Voir la boutique', sub: 'Sous-total', ship: 'Livraison', free: 'Offerte', total: 'Total', go: 'Passer la commande',
+  rm: 'Retirer', out: 'Rupture de stock : retirez cet article pour continuer.', more: 'Plus que {x} pour la livraison offerte.', err: 'Impossible de charger le panier.' },
+  ar: { title: 'السلة', empty: 'سلتك فارغة.', shop: 'تصفح المتجر', sub: 'المجموع الفرعي', ship: 'التوصيل', free: 'مجاني', total: 'المجموع', go: 'إتمام الطلب',
+  rm: 'إزالة', out: 'غير متوفر: أزل هذا المنتج للمتابعة.', more: 'بقي {x} للحصول على توصيل مجاني.', err: 'تعذر تحميل السلة.' } }[lang];
+const box = document.getElementById('cart');
+document.getElementById('title').textContent = L.title;
+
+async function draw() {
+  let items, s;
+  try { [items, s] = await Promise.all([syncCart(), getSettings()]); } catch (e) { console.error(e); box.innerHTML = `<p class="state">${L.err}</p>`; return; }
+  if (!items.length) { box.innerHTML = `<p class="state">${L.empty}<br><a class="link" href="shop.html">${L.shop}</a></p>`; return; }
+  const ok = items.filter(i => i.stock > 0);
+  const sub = ok.reduce((n, i) => n + i.price * i.qty, 0);
+  const fee = shipFor(sub, s), thr = Number(s.free_shipping_threshold);
+  const blocked = ok.length !== items.length;
+  box.innerHTML = `<div class="cols"><div class="lines">${items.map(i => `<div class="line">
+    ${i.image ? `<img src="${esc(i.image)}" alt="">` : '<div class="thumb ph-empty" style="font-size:14px">DRIP</div>'}
+    <div><h3><a href="product.html?slug=${encodeURIComponent(i.slug)}">${esc(i.name)}</a></h3><small>${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''}</small>
+    ${i.stock > 0 ? `<div class="qty" style="margin-top:10px"><button type="button" data-a="dec" data-id="${i.variant_id}" aria-label="-">−</button><span>${i.qty}</span><button type="button" data-a="inc" data-id="${i.variant_id}" aria-label="+" ${i.qty >= Math.min(i.stock, 10) ? 'disabled' : ''}>+</button></div>` : `<p class="bad">${L.out}</p>`}
+    <button class="rm" type="button" data-a="rm" data-id="${i.variant_id}">${L.rm}</button></div>
+    <div class="price">${mad(i.price * i.qty)}</div></div>`).join('')}</div>
+    <aside class="sum"><div class="row"><span>${L.sub}</span><span>${mad(sub)}</span></div>
+    <div class="row"><span>${L.ship}</span><span>${fee ? mad(fee) : L.free}</span></div>
+    ${thr > 0 && sub < thr ? `<p class="muted" style="font-size:14px">${L.more.replace('{x}', mad(thr - sub))}</p>` : ''}
+    <div class="row tot"><span>${L.total}</span><span>${mad(sub + fee)}</span></div>
+    ${blocked ? '' : `<a class="btn" href="checkout.html">${L.go}</a>`}</aside></div>`;
+}
+box.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  let cart = getCart(); const it = cart.find(i => i.variant_id === b.dataset.id); if (!it) return;
+  if (b.dataset.a === 'inc') it.qty = Math.min(it.qty + 1, 10);
+  else if (b.dataset.a === 'dec') it.qty = Math.max(1, it.qty - 1);
+  else cart = cart.filter(i => i !== it);
+  saveCart(cart); draw();
+});
+draw();
+</script>
+</body>
+</html>

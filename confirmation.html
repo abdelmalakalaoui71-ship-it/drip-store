@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confirmation – DRIP STORE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main><section class="section"><div class="wrap">
+<div class="center" id="c"></div>
+</div></section></main>
+<div id="site-footer"></div>
+<script type="module">
+import { lang, esc, mad, mountLayout } from './common.js';
+mountLayout('cart');
+const L = { fr: { h: 'Commande confirmée', n: 'Numéro de commande', m: 'Merci {name}. Nous vous appellerons pour confirmer la livraison. Montant à payer à la réception :', back: 'Continuer vos achats', none: 'Aucune commande récente.' },
+  ar: { h: 'تم تأكيد الطلب', n: 'رقم الطلب', m: 'شكراً {name}. سنتصل بك لتأكيد التوصيل. المبلغ المطلوب عند الاستلام:', back: 'متابعة التسوق', none: 'لا يوجد طلب حديث.' } }[lang];
+let o = null;
+try { o = JSON.parse(sessionStorage.getItem('drip_last_order')); } catch {}
+const c = document.getElementById('c');
+c.innerHTML = o ? `<h1>${L.h}</h1><p>${L.n} : <strong>#${esc(o.id)}</strong></p><p class="muted">${L.m.replace('{name}', esc(o.name))} <strong>${mad(o.total)}</strong></p><a class="btn" href="shop.html">${L.back}</a>`
+  : `<p class="state">${L.none}<br><a class="link" href="shop.html">${L.back}</a></p>`;
+</script>
+</body>
+</html>

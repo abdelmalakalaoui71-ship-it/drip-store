@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Produit – DRIP STORE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Cairo:wght@400;600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main><section class="section"><div class="wrap">
+<div id="product"><p class="state" id="loading"></p></div><div id="related-box" hidden><h2 class="page-title" style="margin-top:64px;font-size:28px" id="rel-t"></h2><div class="grid" id="related"></div></div>
+</div></section></main>
+<div id="site-footer"></div>
+<script type="module">
+import { db, lang, t, pick, esc, mad, mountLayout, productCard, unitPrice, addToCart, getCart } from './common.js';
+mountLayout('shop');
+const L = { fr: { nf: 'Produit introuvable.', back: 'Retour à la boutique', color: 'Couleur', size: 'Taille', qty: 'Quantité', add: 'Ajouter au panier', out: 'Rupture de stock',
+  in: 'En stock', low: 'Plus que {n} en stock', added: 'Ajouté au panier.', view: 'Voir le panier', rel: 'Vous aimerez aussi', err: 'Impossible de charger le produit.' },
+  ar: { nf: 'المنتج غير موجود.', back: 'العودة إلى المتجر', color: 'اللون', size: 'المقاس', qty: 'الكمية', add: 'أضف إلى السلة', out: 'غير متوفر',
+  in: 'متوفر', low: 'بقي {n} فقط', added: 'تمت الإضافة إلى السلة.', view: 'عرض السلة', rel: 'قد يعجبك أيضاً', err: 'تعذر تحميل المنتج.' } }[lang];
+const root = document.getElementById('product');
+const slug = new URLSearchParams(location.search).get('slug');
+const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const bySize = (a, b) => (order.indexOf(a.size) + 1 || 99) - (order.indexOf(b.size) + 1 || 99) || a.size.localeCompare(b.size);
+const state = { color: null, size: null, qty: 1, img: 0, msg: '' };
+let p, imgs, vs;
+
+function draw() {
+  const colors = [...new Set(vs.map(v => v.color))];
+  if (state.color === null) state.color = colors[0];
+  const sizes = vs.filter(v => v.color === state.color).sort(bySize);
+  if (!sizes.some(s => s.size === state.size && s.stock > 0)) state.size = (sizes.find(s => s.stock > 0) || {}).size || null;
+  const cur = sizes.find(s => s.size === state.size);
+  const max = cur ? Math.min(cur.stock, 10) : 0;
+  state.qty = Math.max(1, Math.min(state.qty, max || 1));
+  const sale = p.discount_price != null;
+  const note = !cur ? L.out : cur.stock <= 5 ? L.low.replace('{n}', cur.stock) : L.in;
+  root.innerHTML = `<div class="pdp"><div class="gal"><div class="main">${imgs.length ? `<img src="${esc(imgs[state.img].url)}" alt="${esc(pick(p, 'name'))}">` : '<div class="ph-empty">DRIP</div>'}</div>
+    ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((im, i) => `<button type="button" data-img="${i}" aria-pressed="${i === state.img}"><img src="${esc(im.url)}" alt=""></button>`).join('')}</div>` : ''}</div>
+    <div class="info"><h1>${esc(pick(p, 'name'))}</h1>
+    <div class="price">${sale ? `${mad(p.discount_price)}<s>${mad(p.price)}</s>` : mad(p.price)}</div>
+    ${colors.length > 1 || colors[0] ? `<div class="opt-label">${L.color}</div><div class="opts">${colors.map(c => `<button type="button" class="opt" data-color="${esc(c)}" aria-pressed="${c === state.color}">${esc(c)}</button>`).join('')}</div>` : ''}
+    <div class="opt-label">${L.size}</div><div class="opts">${sizes.map(s => `<button type="button" class="opt" data-size="${esc(s.size)}" aria-pressed="${s.size === state.size}" ${s.stock < 1 ? 'disabled' : ''}>${esc(s.size)}</button>`).join('')}</div>
+    <div class="opt-label">${L.qty}</div><div class="qty"><button type="button" data-q="-1" aria-label="-">−</button><span>${state.qty}</span><button type="button" data-q="1" aria-label="+">+</button></div>
+    <p class="stock-note">${note}</p>
+    <button class="btn" id="add" type="button" ${cur ? '' : 'disabled'}>${cur ? L.add : L.out}</button>
+    <p class="ok" role="status">${state.msg ? `${L.added} <a class="link" href="cart.html">${L.view}</a>` : ''}</p>
+    ${pick(p, 'description') ? `<div class="desc">${esc(pick(p, 'description'))}</div>` : ''}</div></div>`;
+}
+
+root.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.img) state.img = +b.dataset.img;
+  else if (b.dataset.color !== undefined) { state.color = b.dataset.color; state.size = null; state.qty = 1; }
+  else if (b.dataset.size) state.size = b.dataset.size;
+  else if (b.dataset.q) state.qty += +b.dataset.q;
+  else if (b.id === 'add') {
+    const cur = vs.find(v => v.color === state.color && v.size === state.size);
+    if (cur) { addToCart(cur.id, state.qty, cur.stock); state.msg = 'ok'; draw(); return; }
+  } else return;
+  state.msg = ''; draw();
+});
+
+(async () => {
+  const bad = (m) => { root.innerHTML = `<p class="state">${m}<br><a class="link" href="shop.html">${L.back}</a></p>`; };
+  if (!slug) return bad(L.nf);
+  const { data, error } = await db.from('products').select('*,product_images(url,position),product_variants(id,size,color,stock)').eq('slug', slug).maybeSingle();
+  if (error) { console.error(error); return bad(L.err); }
+  if (!data) return bad(L.nf);
+  p = data; imgs = (p.product_images || []).slice().sort((a, b) => a.position - b.position); vs = p.product_variants || [];
+  document.title = `${pick(p, 'name')} – DRIP STORE`;
+  draw();
+  if (p.category_id) {
+    const r = await db.from('products').select('id,slug,name_fr,name_ar,price,discount_price,is_new,product_images(url,position)').eq('is_active', true).eq('category_id', p.category_id).neq('id', p.id).limit(4);
+    if (r.data && r.data.length) { document.getElementById('rel-t').textContent = L.rel; document.getElementById('related').innerHTML = r.data.map(productCard).join(''); document.getElementById('related-box').hidden = false; }
+  }
+})();
+</script>
+</body>
+</html>
